@@ -2,6 +2,8 @@ mod audit;
 mod auth;
 mod events;
 mod health;
+mod incidents;
+mod threat_intel;
 
 use anyhow::Result;
 use axum::{Json, Router, routing::get};
@@ -33,6 +35,8 @@ fn create_router(state: auth::AuthState) -> Router {
         .merge(auth::routes())
         .merge(events::routes())
         .merge(audit::routes())
+        .merge(threat_intel::routes())
+        .merge(incidents::routes())
         .with_state(state)
         .layer(TraceLayer::new_for_http())
 }
