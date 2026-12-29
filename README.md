@@ -15,4 +15,4 @@ docker compose up -d
 cargo run -p secure360-api
 ```
 
-The API exposes `/health/live`, `/health/ready`, and `/api/v1/version`.
+The API exposes `/health/live`, `/health/ready`, `/api/v1/version`, and the authentication routes documented in [docs/security/identity-and-authentication.md](docs/security/identity-and-authentication.md).

@@ -1,9 +1,10 @@
+mod auth;
 mod health;
 
 use anyhow::Result;
 use axum::{Json, Router, routing::get};
 use serde::Serialize;
-use sqlx::{PgPool, postgres::PgPoolOptions};
+use sqlx::postgres::PgPoolOptions;
 use std::env;
 use tokio::net::TcpListener;
 use tower_http::trace::TraceLayer;
@@ -22,12 +23,13 @@ async fn version() -> Json<VersionResponse> {
     })
 }
 
-fn create_router(pool: PgPool) -> Router {
+fn create_router(state: auth::AuthState) -> Router {
     Router::new()
         .route("/health/live", get(health::live))
         .route("/health/ready", get(health::ready))
         .route("/api/v1/version", get(version))
-        .with_state(pool)
+        .merge(auth::routes())
+        .with_state(state)
         .layer(TraceLayer::new_for_http())
 }
 
@@ -48,7 +50,11 @@ async fn main() -> Result<()> {
         .await?;
     sqlx::migrate!("./migrations").run(&pool).await?;
 
-    let app = create_router(pool);
+    let jwt_secret = env::var("JWT_SECRET")?;
+    let app_env = env::var("APP_ENV").unwrap_or_else(|_| "development".to_string());
+    let state = auth::AuthState::new(pool, jwt_secret, app_env == "production")?;
+
+    let app = create_router(state);
     let listener = TcpListener::bind(&bind_addr).await?;
     tracing::info!(address = %bind_addr, "Secure360 API started");
     axum::serve(listener, app)

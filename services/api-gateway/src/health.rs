@@ -1,6 +1,6 @@
+use crate::auth::AuthState;
 use axum::{Json, extract::State, http::StatusCode};
 use serde::Serialize;
-use sqlx::PgPool;
 
 #[derive(Serialize)]
 pub struct HealthResponse {
@@ -16,9 +16,9 @@ pub async fn live() -> Json<HealthResponse> {
 }
 
 pub async fn ready(
-    State(pool): State<PgPool>,
+    State(state): State<AuthState>,
 ) -> Result<Json<HealthResponse>, (StatusCode, Json<HealthResponse>)> {
-    match sqlx::query("SELECT 1").execute(&pool).await {
+    match sqlx::query("SELECT 1").execute(&state.pool).await {
         Ok(_) => Ok(Json(HealthResponse {
             status: "ready",
             service: "secure360-api",
