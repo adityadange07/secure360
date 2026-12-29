@@ -1,0 +1,18 @@
+# Secure360
+
+Secure360 is an open-source-first cybersecurity engineering and SOC platform. The initial foundation uses a Rust/Axum API gateway, PostgreSQL, and Valkey, with services and security integrations added in later milestones.
+
+## Development foundation
+
+- API: Rust, Axum, and Tokio (`services/api-gateway`)
+- Data: PostgreSQL 17 and Valkey 8 via Docker Compose
+- Local API: `127.0.0.1:18080`
+
+Copy `.env.example` to `.env` and replace the development passwords before starting the containers. `.env` is ignored by Git.
+
+```sh
+docker compose up -d
+cargo run -p secure360-api
+```
+
+The API exposes `/health/live`, `/health/ready`, and `/api/v1/version`.
