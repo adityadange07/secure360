@@ -1,0 +1,17 @@
+name: secure360-soc-analysis
+
+services:
+  zeek:
+    image: zeek/zeek:lts
+    profiles: [zeek]
+    entrypoint: ["zeek"]
+    working_dir: /output
+    volumes:
+      - ./pcap:/pcap:ro
+      - ./output/zeek:/output
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true

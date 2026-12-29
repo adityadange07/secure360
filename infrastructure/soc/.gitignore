@@ -1,0 +1,5 @@
+# Captures and sensor output can contain sensitive traffic and detections.
+pcap/*
+!pcap/README.md
+output/*
+!output/.gitkeep
