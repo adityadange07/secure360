@@ -6,12 +6,16 @@ mod incidents;
 mod threat_intel;
 
 use anyhow::Result;
-use axum::{Json, Router, routing::get};
+use axum::{
+    Json, Router,
+    http::{HeaderValue, Method, header},
+    routing::get,
+};
 use serde::Serialize;
 use sqlx::postgres::PgPoolOptions;
 use std::env;
 use tokio::net::TcpListener;
-use tower_http::trace::TraceLayer;
+use tower_http::{cors::CorsLayer, trace::TraceLayer};
 use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
 
 #[derive(Serialize)]
@@ -27,7 +31,7 @@ async fn version() -> Json<VersionResponse> {
     })
 }
 
-fn create_router(state: auth::AuthState) -> Router {
+fn create_router(state: auth::AuthState, cors_origin: HeaderValue) -> Router {
     Router::new()
         .route("/health/live", get(health::live))
         .route("/health/ready", get(health::ready))
@@ -38,6 +42,13 @@ fn create_router(state: auth::AuthState) -> Router {
         .merge(threat_intel::routes())
         .merge(incidents::routes())
         .with_state(state)
+        .layer(
+            CorsLayer::new()
+                .allow_origin(cors_origin)
+                .allow_credentials(true)
+                .allow_methods([Method::GET, Method::POST])
+                .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]),
+        )
         .layer(TraceLayer::new_for_http())
 }
 
@@ -51,6 +62,9 @@ async fn main() -> Result<()> {
 
     let database_url = env::var("DATABASE_URL")?;
     let bind_addr = env::var("BIND_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".to_string());
+    let cors_origin =
+        env::var("CORS_ALLOWED_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:5173".to_string());
+    let cors_origin = HeaderValue::from_str(&cors_origin)?;
     tracing::info!("Connecting to PostgreSQL");
     let pool = PgPoolOptions::new()
         .max_connections(5)
@@ -62,7 +76,7 @@ async fn main() -> Result<()> {
     let app_env = env::var("APP_ENV").unwrap_or_else(|_| "development".to_string());
     let state = auth::AuthState::new(pool, jwt_secret, app_env == "production")?;
 
-    let app = create_router(state);
+    let app = create_router(state, cors_origin);
     let listener = TcpListener::bind(&bind_addr).await?;
     tracing::info!(address = %bind_addr, "Secure360 API started");
     axum::serve(listener, app)
