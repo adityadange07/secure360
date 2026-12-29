@@ -16,3 +16,5 @@ cargo run -p secure360-api
 ```
 
 The API exposes `/health/live`, `/health/ready`, `/api/v1/version`, authentication routes documented in [docs/security/identity-and-authentication.md](docs/security/identity-and-authentication.md), and security event routes documented in [docs/architecture/security-event-management.md](docs/architecture/security-event-management.md). The separately opt-in application security lab is documented in [application-security-lab.md](docs/security/application-security-lab.md).
+
+Milestone 5 security checks run in GitHub Actions on pushes, pull requests, and a weekly schedule. Run `scripts/security-scan.sh` locally when Semgrep, Trivy, Gitleaks, and `cargo-audit` are installed.

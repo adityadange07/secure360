@@ -10,10 +10,10 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::FromRow;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use tracing::error;
 use uuid::Uuid;
 
@@ -126,8 +126,8 @@ struct EventRecord {
     title: String,
     description: Option<String>,
     status: String,
-    occurred_at: DateTime<Utc>,
-    received_at: DateTime<Utc>,
+    occurred_at: OffsetDateTime,
+    received_at: OffsetDateTime,
     actor_user_id: Option<Uuid>,
 }
 
@@ -202,11 +202,11 @@ async fn create_event(
         return error_response(StatusCode::BAD_REQUEST, "invalid_event_fields");
     }
     let occurred_at = match input.occurred_at {
-        Some(value) => match DateTime::parse_from_rfc3339(&value) {
-            Ok(value) => value.with_timezone(&Utc),
+        Some(value) => match OffsetDateTime::parse(&value, &Rfc3339) {
+            Ok(value) => value,
             Err(_) => return error_response(StatusCode::BAD_REQUEST, "invalid_occurred_at"),
         },
-        None => Utc::now(),
+        None => OffsetDateTime::now_utc(),
     };
     let (category, classification_method) = match input.category {
         Some(category) => (category, "provided"),

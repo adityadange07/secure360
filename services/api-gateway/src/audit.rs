@@ -7,10 +7,10 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{FromRow, PgConnection};
+use time::OffsetDateTime;
 use tracing::info;
 use uuid::Uuid;
 
@@ -62,7 +62,7 @@ struct AuditEntry {
     resource_type: String,
     resource_id: Option<Uuid>,
     details: Value,
-    created_at: DateTime<Utc>,
+    created_at: OffsetDateTime,
 }
 
 #[derive(Serialize)]

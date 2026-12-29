@@ -11,7 +11,7 @@ use axum::{
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::{RngCore, rngs::OsRng};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, SqlitePool, sqlite::SqlitePoolOptions};
+use sqlx::{AssertSqlSafe, FromRow, SqlitePool, sqlite::SqlitePoolOptions};
 use std::{env, sync::Arc};
 use tokio::net::TcpListener;
 use tracing::{error, info};
@@ -196,7 +196,7 @@ async fn query_users_vulnerable(
 ) -> Result<Vec<LabUser>, sqlx::Error> {
     let statement =
         format!("SELECT id, email, display_name FROM lab_users WHERE display_name LIKE '%{name}%'");
-    sqlx::query_as::<_, LabUser>(&statement)
+    sqlx::query_as::<_, LabUser>(AssertSqlSafe(statement))
         .fetch_all(pool)
         .await
 }
@@ -223,7 +223,7 @@ async fn login_vulnerable(
         "SELECT id FROM lab_users WHERE email = '{}' AND vulnerable_password = '{}'",
         input.email, input.password
     );
-    let user_id = match sqlx::query_scalar::<_, i64>(&statement)
+    let user_id = match sqlx::query_scalar::<_, i64>(AssertSqlSafe(statement))
         .fetch_optional(&state.pool)
         .await
     {

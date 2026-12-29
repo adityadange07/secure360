@@ -1,0 +1,3 @@
+# Training examples intentionally contain insecure code and are separately tested.
+services/security-lab/**
+target/**
