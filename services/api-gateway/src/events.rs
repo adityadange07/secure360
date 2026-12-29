@@ -247,7 +247,7 @@ async fn create_event(
         Err(error_value) => return internal_error("event persistence failed", error_value),
     };
     if let Err(error_value) = audit::record(
-        &mut *transaction,
+        &mut transaction,
         Some(identity.user_id),
         "event.created",
         "security_event",
@@ -354,7 +354,7 @@ async fn update_status(
         Err(error_value) => return internal_error("event status update failed", error_value),
     };
     if let Err(error_value) = audit::record(
-        &mut *transaction,
+        &mut transaction,
         Some(identity.user_id),
         "event.status_changed",
         "security_event",

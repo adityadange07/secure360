@@ -1,3 +1,4 @@
+use crate::audit;
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString};
 use axum::{
     Json, Router,
@@ -39,7 +40,7 @@ pub struct AuthState {
 impl AuthState {
     pub fn new(pool: PgPool, jwt_secret: String, secure_cookies: bool) -> anyhow::Result<Self> {
         anyhow::ensure!(
-            jwt_secret.as_bytes().len() >= 32,
+            jwt_secret.len() >= 32,
             "JWT_SECRET must be at least 32 bytes"
         );
         let dummy_password_hash = hash_password_sync("secure360-invalid-login-timing-value")?;
@@ -350,7 +351,7 @@ async fn register(
         return internal_error("default role assignment failed", error_value);
     }
     if let Err(error_value) = audit::record(
-        &mut *transaction,
+        &mut transaction,
         Some(user_id),
         "user.registered",
         "user",
@@ -503,19 +504,17 @@ async fn refresh(State(state): State<AuthState>, headers: HeaderMap) -> Response
 }
 
 async fn logout(State(state): State<AuthState>, headers: HeaderMap) -> Response<Body> {
-    if let Some(token) = read_refresh_cookie(&headers) {
-        if let Some(session_id) = refresh_session_id(&token) {
-            if let Err(error_value) = sqlx::query(
-                "UPDATE user_sessions SET revoked_at = now() WHERE id = $1 AND refresh_token_hash = $2 AND revoked_at IS NULL",
-            )
-            .bind(session_id)
-            .bind(refresh_hash(&token))
-            .execute(&state.pool)
-            .await
-            {
-                return internal_error("logout revocation failed", error_value);
-            }
-        }
+    if let Some(token) = read_refresh_cookie(&headers)
+        && let Some(session_id) = refresh_session_id(&token)
+        && let Err(error_value) = sqlx::query(
+            "UPDATE user_sessions SET revoked_at = now() WHERE id = $1 AND refresh_token_hash = $2 AND revoked_at IS NULL",
+        )
+        .bind(session_id)
+        .bind(refresh_hash(&token))
+        .execute(&state.pool)
+        .await
+    {
+        return internal_error("logout revocation failed", error_value);
     }
     let mut response = StatusCode::NO_CONTENT.into_response();
     clear_refresh_cookie(&mut response, state.secure_cookies);
@@ -582,7 +581,7 @@ async fn grant_role(
         return internal_error("role grant failed", error_value);
     }
     if let Err(error_value) = audit::record(
-        &mut *transaction,
+        &mut transaction,
         Some(identity.user_id),
         "user.role_granted",
         "user",
@@ -639,4 +638,3 @@ mod tests {
         assert!(refresh_session_id("invalid.token").is_none());
     }
 }
-use crate::audit;
