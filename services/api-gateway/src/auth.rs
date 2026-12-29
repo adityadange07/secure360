@@ -11,6 +11,7 @@ use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, encode};
 use rand::{RngCore, rngs::OsRng};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use std::{
@@ -102,9 +103,9 @@ struct AccessClaims {
     exp: u64,
 }
 
-struct Identity {
-    user_id: Uuid,
-    roles: Vec<String>,
+pub(crate) struct Identity {
+    pub(crate) user_id: Uuid,
+    pub(crate) roles: Vec<String>,
 }
 
 fn error_response(status: StatusCode, code: &'static str) -> Response<Body> {
@@ -254,7 +255,10 @@ async fn issue_session(state: &AuthState, user_id: Uuid) -> anyhow::Result<(Stri
     ))
 }
 
-async fn authenticated(headers: &HeaderMap, state: &AuthState) -> Result<Identity, Response<Body>> {
+pub(crate) async fn authenticated(
+    headers: &HeaderMap,
+    state: &AuthState,
+) -> Result<Identity, Response<Body>> {
     let Some(token) = headers
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
@@ -344,6 +348,18 @@ async fn register(
     .await
     {
         return internal_error("default role assignment failed", error_value);
+    }
+    if let Err(error_value) = audit::record(
+        &mut *transaction,
+        Some(user_id),
+        "user.registered",
+        "user",
+        Some(user_id),
+        json!({ "email": email }),
+    )
+    .await
+    {
+        return internal_error("registration audit failed", error_value);
     }
     if let Err(error_value) = transaction.commit().await {
         return internal_error("registration commit failed", error_value);
@@ -549,18 +565,37 @@ async fn grant_role(
     if !matches!(input.role.as_str(), "user" | "analyst" | "admin") {
         return error_response(StatusCode::BAD_REQUEST, "invalid_role");
     }
+    let mut transaction = match state.pool.begin().await {
+        Ok(transaction) => transaction,
+        Err(error_value) => return internal_error("role grant transaction failed", error_value),
+    };
     let result = sqlx::query(
         "INSERT INTO user_roles (user_id, role_id) \
          SELECT $1, id FROM roles WHERE name = $2 \
          ON CONFLICT (user_id, role_id) DO NOTHING",
     )
     .bind(user_id)
-    .bind(input.role)
-    .execute(&state.pool)
+    .bind(&input.role)
+    .execute(&mut *transaction)
     .await;
-    match result {
-        Ok(_) => StatusCode::NO_CONTENT.into_response(),
-        Err(error_value) => internal_error("role grant failed", error_value),
+    if let Err(error_value) = result {
+        return internal_error("role grant failed", error_value);
+    }
+    if let Err(error_value) = audit::record(
+        &mut *transaction,
+        Some(identity.user_id),
+        "user.role_granted",
+        "user",
+        Some(user_id),
+        json!({ "role": input.role }),
+    )
+    .await
+    {
+        return internal_error("role grant audit failed", error_value);
+    }
+    match transaction.commit().await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error_value) => internal_error("role grant commit failed", error_value),
     }
 }
 
@@ -604,3 +639,4 @@ mod tests {
         assert!(refresh_session_id("invalid.token").is_none());
     }
 }
+use crate::audit;

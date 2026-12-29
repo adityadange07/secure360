@@ -1,4 +1,6 @@
+mod audit;
 mod auth;
+mod events;
 mod health;
 
 use anyhow::Result;
@@ -29,6 +31,8 @@ fn create_router(state: auth::AuthState) -> Router {
         .route("/health/ready", get(health::ready))
         .route("/api/v1/version", get(version))
         .merge(auth::routes())
+        .merge(events::routes())
+        .merge(audit::routes())
         .with_state(state)
         .layer(TraceLayer::new_for_http())
 }
